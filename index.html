@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="de">
 <head>
@@ -311,7 +312,6 @@ html,body{width:100%;height:100%;margin:0;background:#000;overflow:hidden}
     .ssl-link:hover img{transform:scale(1.2);filter:brightness(1.25) drop-shadow(0 0 6px #30e3ff) drop-shadow(0 0 14px #9d4dff)}
 }
 .ssl-link:focus-visible{outline:2px solid #30e3ff;outline-offset:3px}
-@media(hover:none){.ssl-link:active img{transform:scale(1.2);filter:brightness(1.25) drop-shadow(0 0 6px #30e3ff) drop-shadow(0 0 14px #9d4dff)}}
 @media(prefers-reduced-motion:reduce){.ssl-link img{transition:none!important}}
 /* Moderne mobile Viewports mit dynamischen Browserleisten */
 @supports(height:100dvh){html,body,.container{height:100dvh}}
@@ -336,10 +336,9 @@ html,body{width:100%;height:100%;margin:0;background:#000;overflow:hidden}
 /* Hover wie beim SSL-Siegel, erst nach der Erscheinungsanimation */
 .geisterschrift.bereit{animation:none;opacity:1;transition:transform .3s ease,filter .3s ease}
 @media(hover:hover) and (pointer:fine){
-    .geisterschrift.bereit:hover{transform:scale(1.2);filter:brightness(1.25) drop-shadow(0 0 6px #30e3ff) drop-shadow(0 0 14px #9d4dff)}
+    .geisterschrift.bereit:hover img{transform:scale(1.2);filter:brightness(1.25) drop-shadow(0 0 6px #30e3ff) drop-shadow(0 0 14px #9d4dff)}
 }
-@media(hover:none){.geisterschrift.bereit:active{transform:scale(1.2);filter:brightness(1.25) drop-shadow(0 0 6px #30e3ff) drop-shadow(0 0 14px #9d4dff)}}
-@media(prefers-reduced-motion:reduce){.geisterschrift.bereit{transition:none!important}.geisterschrift.bereit:hover,.geisterschrift.bereit:active{transform:none}}
+@media(prefers-reduced-motion:reduce){.geisterschrift.bereit{transition:none!important}.geisterschrift.bereit:hover,.geisterschrift.bereit:active img{transform:none}}
 .geisterschrift:focus-visible{outline:2px solid #30e3ff;outline-offset:3px}
 .geisterschrift2{position:absolute;left:33.7%;top:48.6%;width:32.6%;height:auto;object-fit:contain;object-position:center;pointer-events:none;opacity:0;z-index:3;transform-origin:center}
 .geisterschrift2.erschienen{animation:geistEnthuellung 3.4s ease-in-out both}
@@ -371,17 +370,18 @@ button.geisterschrift, button.ssl-link {
     background: transparent;
     touch-action: manipulation;
 }
-.geisterschrift img { display: block; width: 100%; height: auto; }
+.geisterschrift img { display: block; width: 100%; height: auto; transition: transform .3s ease, filter .3s ease; transform-origin: center; }
 /* Dauerhafter Touch-Hover bis zum Loslassen */
 button.geisterschrift, button.ssl-link { touch-action: none; }
+@media (prefers-reduced-motion: reduce) { .geisterschrift img { transition: none; } }
 .ssl-link.touch-gehalten img,
-.geisterschrift.bereit.touch-gehalten {
+.geisterschrift.touch-gehalten img {
     transform: scale(1.2);
     filter: brightness(1.25) drop-shadow(0 0 6px #30e3ff) drop-shadow(0 0 14px #9d4dff);
 }
 @media (prefers-reduced-motion: reduce) {
     .ssl-link.touch-gehalten img,
-    .geisterschrift.bereit.touch-gehalten { transform: none; }
+    .geisterschrift.touch-gehalten img { transform: none; }
 }
 </style>
 </head>
@@ -442,40 +442,53 @@ let touchGeste = false;
 const container = document.querySelector(".container");
 container.addEventListener("contextmenu", event => event.preventDefault());
 container.addEventListener("dragstart", event => event.preventDefault());
-// Touch-Hover unabhängig vom kurzlebigen Browser-:active-Zustand.
-for (const element of container.querySelectorAll("button.geisterschrift, button.ssl-link")) {
-    let gehalten = null;
-    function loslassen(event) {
-        if (event && event.pointerId !== gehalten) return;
-        gehalten = null;
-        element.classList.remove("touch-gehalten");
-    }
-    element.addEventListener("pointerdown", event => {
-        if (event.pointerType !== "touch" || !event.isPrimary) return;
-        gehalten = event.pointerId;
+// Native Touch Events: Zustand bleibt bis touchend/touchcancel erhalten.
+const aktiveTouches = new Map();
+function touchAufsetzen(event) {
+    const element = event.target.closest("button.geisterschrift, button.ssl-link");
+    if (!element) return;
+    if (event.cancelable) event.preventDefault();
+    touchGeste = true;
+    letzterTouch = performance.now();
+    for (const touch of event.changedTouches) {
+        aktiveTouches.set(touch.identifier, element);
         element.classList.add("touch-gehalten");
-        element.setPointerCapture(event.pointerId);
-    });
-    for (const typ of ["pointerup", "pointercancel", "lostpointercapture"]) {
-        element.addEventListener(typ, loslassen);
+        klickEffekt(touch.clientX, touch.clientY);
+        if (element === geisterschrift) zweiteSchriftErwecken();
     }
-    window.addEventListener("blur", () => loslassen());
-    document.addEventListener("visibilitychange", () => {
-        if (document.hidden) loslassen();
-    });
 }
+function touchBewegen(event) {
+    if ([...event.changedTouches].some(t => aktiveTouches.has(t.identifier))) {
+        if (event.cancelable) event.preventDefault();
+    }
+}
+function touchLoslassen(event) {
+    for (const touch of event.changedTouches) {
+        const element = aktiveTouches.get(touch.identifier);
+        aktiveTouches.delete(touch.identifier);
+        if (element && ![...aktiveTouches.values()].includes(element)) {
+            element.classList.remove("touch-gehalten");
+        }
+    }
+    letzterTouch = performance.now();
+}
+container.addEventListener("touchstart", touchAufsetzen, {passive:false});
+document.addEventListener("touchmove", touchBewegen, {passive:false});
+document.addEventListener("touchend", touchLoslassen, {passive:false});
+document.addEventListener("touchcancel", touchLoslassen, {passive:false});
+function touchReset() {
+    aktiveTouches.clear();
+    container.querySelectorAll(".touch-gehalten").forEach(el => el.classList.remove("touch-gehalten"));
+}
+window.addEventListener("blur", touchReset);
+document.addEventListener("visibilitychange", () => { if(document.hidden) touchReset(); });
 container.addEventListener("pointerdown", event => {
     if (event.pointerType !== "touch") { touchGeste = false; return; }
     if (!event.isPrimary) return;
     touchGeste = true;
     letzterTouch = performance.now();
-    klickEffekt(event.clientX, event.clientY);
+    if (!event.target.closest("button")) klickEffekt(event.clientX, event.clientY);
 }, true);
-geisterschrift.addEventListener("pointerdown", event => {
-    if (event.pointerType === "touch" && event.isPrimary && schriftErschienen) {
-        zweiteSchriftErwecken();
-    }
-});
 geisterschrift.addEventListener("click", event => {
     if (event.detail !== 0 && (touchGeste || event.pointerType === "touch" ||
         event.sourceCapabilities?.firesTouchEvents ||
