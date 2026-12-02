@@ -351,12 +351,33 @@ html,body{width:100%;height:100%;margin:0;background:#000;overflow:hidden}
 }
 @media(prefers-reduced-motion:reduce){.geisterschrift2.erschienen{animation:none;opacity:1}}
 
+/* Smartphone: native Bild- und Linkvorschau vermeiden */
+.container, .container * {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+}
+.container img {
+    pointer-events: none;
+    -webkit-user-drag: none;
+}
+button.geisterschrift, button.ssl-link {
+    appearance: none;
+    -webkit-appearance: none;
+    border: 0;
+    padding: 0;
+    margin: 0;
+    background: transparent;
+    touch-action: manipulation;
+}
+.geisterschrift img { display: block; width: 100%; height: auto; }
 </style>
 </head>
 <body>
 <div class="container">
-<div class="bildbereich"><img class="hintergrund" src="The Abandons Logo Steril ohne Schrift.png" alt=""><img class="geisterschrift" src="The Abandons Logo Steril Schrift.png" alt="The Abandons" role="button" tabindex="0" aria-label="Die Verlassenen ein- oder ausblenden" aria-controls="schrift2" aria-expanded="false"><img id="schrift2" class="geisterschrift2" src="The Abandons Logo Steril Schrift 2.png" alt="Die Verlassenen" aria-hidden="true"></div>
-<a class="ssl-link" href="" onclick="event.preventDefault()" aria-label="SSL-Datensicherheit"><img src="tempteria-ssl-so.png" alt="SSL Icon"></a>
+<div class="bildbereich"><img draggable="false" class="hintergrund" src="The Abandons Logo Steril ohne Schrift.png" alt=""><button type="button" class="geisterschrift" aria-label="The Abandons – Die Verlassenen ein- oder ausblenden" aria-controls="schrift2" aria-expanded="false"><img src="The Abandons Logo Steril Schrift.png" alt="The Abandons" draggable="false"></button><img draggable="false" id="schrift2" class="geisterschrift2" src="The Abandons Logo Steril Schrift 2.png" alt="Die Verlassenen" aria-hidden="true"></div>
+<button type="button" class="ssl-link" aria-label="SSL-Datensicherheit"><img src="tempteria-ssl-so.png" alt="SSL Icon" draggable="false"></button>
 </div>
 <script>
 
@@ -375,7 +396,9 @@ function schriftErwecken() {
     }
 
 }
-bildbereich.addEventListener("pointerenter", schriftErwecken);
+bildbereich.addEventListener("pointerenter", event => {
+    if (event.pointerType === "mouse" || event.pointerType === "pen") schriftErwecken();
+});
 bildbereich.addEventListener("pointerdown", schriftErwecken);
 geisterschrift.addEventListener("focus", schriftErwecken);
 const schrift2 = document.getElementById("schrift2");
@@ -402,12 +425,29 @@ function zweiteSchriftErwecken() {
         zweiteAnimation.play();
     }
 }
-geisterschrift.addEventListener("click", zweiteSchriftErwecken);
-geisterschrift.addEventListener("keydown", event => {
-    if (event.key === "Enter" || event.key === " ") {
-        event.preventDefault();
+// Touch direkt beim Aufsetzen auslösen, ohne doppeltes Umschalten.
+let letzterTouch = -Infinity;
+let touchGeste = false;
+const container = document.querySelector(".container");
+container.addEventListener("contextmenu", event => event.preventDefault());
+container.addEventListener("dragstart", event => event.preventDefault());
+container.addEventListener("pointerdown", event => {
+    if (event.pointerType !== "touch") { touchGeste = false; return; }
+    if (!event.isPrimary) return;
+    touchGeste = true;
+    letzterTouch = performance.now();
+    klickEffekt(event.clientX, event.clientY);
+}, true);
+geisterschrift.addEventListener("pointerdown", event => {
+    if (event.pointerType === "touch" && event.isPrimary && schriftErschienen) {
         zweiteSchriftErwecken();
     }
+});
+geisterschrift.addEventListener("click", event => {
+    if (event.detail !== 0 && (touchGeste || event.pointerType === "touch" ||
+        event.sourceCapabilities?.firesTouchEvents ||
+        performance.now() - letzterTouch < 800)) return;
+    zweiteSchriftErwecken();
 });
 
 /* =========================================================
@@ -462,6 +502,8 @@ document.addEventListener(
 document.addEventListener(
     "click",
     function(event) {
+        if (touchGeste || event.pointerType === "touch" || event.sourceCapabilities?.firesTouchEvents ||
+            performance.now() - letzterTouch < 800) return;
         klickEffekt(
             event.clientX,
             event.clientY
